@@ -1,0 +1,88 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>G2CR weapon balance</title><style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--grid:#e5e5ea}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#a1a1a6;--grid:#3a3a3c}}
+body{font:14px system-ui,sans-serif;background:var(--bg);color:var(--fg);margin:16px}
+label,#q,button{margin:0 12px 6px 0;display:inline-block}select{margin-left:4px}
+.charts{display:flex;flex-wrap:wrap;gap:12px}svg{flex:1 1 440px;max-width:640px;cursor:pointer}text{fill:var(--mut);font-size:11px}text.mk{fill:var(--fg);font:bold 12px sans-serif}
+#tip,.card{background:var(--bg);border:1px solid var(--grid);border-radius:6px;padding:6px 8px;font-size:12px;max-width:340px}
+#tip{position:fixed;display:none;pointer-events:none}#pins{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 3px 0 10px}
+table{border-collapse:collapse;font-size:12px;width:100%}td,th{border-bottom:1px solid var(--grid);padding:3px 6px;text-align:left}th{cursor:pointer}tr{cursor:pointer}
+.wrap{overflow-x:auto}</style></head><body><h1>G2CR weapon balance</h1>
+<div id=ctl></div><p id=info role="status" aria-live="polite">Loading weapon data…</p><p id=lg></p><div id=pins></div>
+<div class=charts><svg id=c1></svg><svg id=c2></svg><svg id=c3></svg><svg id=c4></svg></div><div id=tip></div>
+<h2>Weapons</h2><div class=wrap><table id=tb></table></div>
+<script type="module">async function initWeaponsPage() {
+  const info = document.getElementById('info');
+  info.textContent = 'Loading weapon data…';
+
+  const response = await fetch('./data/weapons.json', { cache: 'no-store' });
+  if (!response.ok) {
+    throw new Error(`Could not load ./data/weapons.json (HTTP ${response.status}).`);
+  }
+
+  const payload = await response.json();
+  const D = Array.isArray(payload) ? payload : payload.weapons;
+  if (!Array.isArray(D)) {
+    throw new Error('Invalid weapon data: expected an array or an object containing a weapons array.');
+  }
+  if (D.length === 0) {
+    throw new Error('The weapon data file contains no weapons.');
+  }
+
+const $=id=>document.getElementById(id);
+const COL={Dagger:'#f1c40f',Short:'#3498db',Medium:'#9b59b6',Long:'#e67e22',Mage:'#00bcd4',Bow:'#a1887f',Crossbow:'#78909c'};
+const OUT={Strength:'#e03131',Dexterity:'#2f9e44'};
+D.forEach((p,k)=>{p.k=k;p.er=p.c>0?+(p.d/p.c).toFixed(2):null;p.eg=p.v>0?+(100*p.d/p.v).toFixed(2):null;
+ p.st=[...new Set(p.nt.map(n=>n[0].startsWith('POSSIBLE')?'bug':n[0]=='UNUSED'?'unused':'balance'))]});
+const uniq=k=>[...new Set(D.map(p=>p[k]))].sort(),on=new Set(uniq('t')),pins=new Set();let sk='d',sd=-1;
+const opt=(id,l,v)=>`<label>${l}<select id=${id}>${v.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label>`,all=k=>[['','all'],...uniq(k).map(v=>[v,v])];
+$('ctl').innerHTML=uniq('t').map(t=>`<label><input type=checkbox checked data-t="${t}">${t}</label>`).join('')+'<br>'+opt('fa','Family',all('fa'))+opt('ca','Category',all('ca'))
+ +opt('fd','Findings',[['','all'],['bug','possible bug'],['unused','unused'],['balance','balance issue'],['none','no findings']])+opt('dm','Dominated',[['','all'],['1','only dominated'],['0','hide dominated']])
+ +'<label><input type=checkbox id=halo checked>halo on dominated</label><input id=q type=search placeholder="Search name, id, owner"><button id=clr>Clear pins</button>';
+const val=id=>$(id).value||'';
+const vis=p=>on.has(p.t)&&(!val('fa')||p.fa==val('fa'))&&(!val('ca')||p.ca==val('ca'))&&(!val('fd')||(val('fd')=='none'?!p.st.length:p.st.includes(val('fd'))))&&(!val('dm')||p.dom==(val('dm')=='1'))&&(p.n+' '+p.i+' '+p.ow).toLowerCase().includes(val('q').toLowerCase());
+const card=p=>`<b>${p.n}</b> (${p.i})<br>${p.t}, ${p.fa}, ${p.ca}${p.so?', '+p.so:''}, ${p.ct}<br>damage ${p.d} / requirement ${p.c} / range ${p.r??'-'} / price ${p.v}<br>damage per requirement ${p.er??'-'}, per 100 gold ${p.eg??'-'}`
+ +(p.ow!='none'?`<br>owner: ${p.ow}`:'')+(p.g?`<br>guild lock: ${p.g}`:'')+(p.m?'<br>mission item':'')+p.nt.map(n=>`<br><b>${n[0]}</b>: ${n[1]}`).join('');
+function chart(id,xk,yk,xl,yl,log){
+ const s=$(id),W=560,H=380,m={l:56,r:12,t:16,b:40};s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const P=D.filter(p=>vis(p)&&p[xk]!=null&&p[yk]!=null&&(!log||p[yk]>0));
+ const xm=Math.max(1,...P.map(p=>p[xk])),ys=P.map(p=>p[yk]);
+ const lo=log&&ys.length?Math.floor(Math.log10(Math.min(...ys))):0,hi=log?Math.max(lo+1,Math.ceil(Math.log10(Math.max(1,...ys)))):Math.max(1,...ys);
+ const X=v=>m.l+v/xm*(W-m.l-m.r),Y=v=>H-m.b-((log?Math.log10(v):v)-lo)/(hi-lo)*(H-m.t-m.b);
+ let o='';for(let k=0;k<=4;k++){const v=Math.round(xm*k/4);o+=`<line x1=${X(v)} x2=${X(v)} y1=${m.t} y2=${H-m.b} stroke="var(--grid)"/><text x=${X(v)} y=${H-m.b+14} text-anchor=middle>${v}</text>`}
+ const yt=log?Array.from({length:hi-lo+1},(_,k)=>10**(lo+k)):[0,1,2,3,4].map(k=>+(hi*k/4).toFixed(hi<10?1:0));
+ yt.forEach(v=>{o+=`<line x1=${m.l} x2=${W-m.r} y1=${Y(v)} y2=${Y(v)} stroke="var(--grid)"/><text x=${m.l-6} y=${Y(v)+4} text-anchor=end>${v}</text>`});
+ o+=`<text x=${W/2} y=${H-4} text-anchor=middle>${xl}</text><text transform="translate(12 ${H/2}) rotate(-90)" text-anchor=middle>${yl}</text>`;
+ P.forEach(p=>{const x=X(p[xk]),y=Y(p[yk]);
+  if(p.dom&&$('halo').checked!==false)o+=`<circle class=halo cx=${x} cy=${y} r=11 fill="var(--fg)" fill-opacity=.16 data-i=${p.k} />`;
+  if(pins.has(p.k))o+=`<circle cx=${x} cy=${y} r=14 fill=none stroke="var(--fg)" stroke-dasharray="3 2"/>`;
+  o+=`<circle class=dot cx=${x} cy=${y} r=5 fill="${COL[p.ca]}" stroke="${OUT[p.ct]||'#888'}" stroke-width=2.5 data-i=${p.k} />`;
+  const mk=(p.st.includes('bug')?'!':'')+(p.st.includes('unused')?'?':'');if(mk)o+=`<text class=mk x=${x+6} y=${y-5} data-i=${p.k}>${mk}</text>`});
+ s.innerHTML=o;s.onmousemove=e=>{const i=e.target.dataset.i,t=$('tip');if(i==null){t.style.display='none';return}t.innerHTML=card(D[i]);t.style.display='block';
+  t.style.left=Math.min(e.clientX+12,innerWidth-360)+'px';t.style.top=Math.min(e.clientY+12,innerHeight-t.offsetHeight-8)+'px'};
+ s.onmouseleave=()=>$('tip').style.display='none';s.onclick=e=>pin(e.target.dataset.i)}
+function pin(i){if(i==null)return;i=+i;pins.has(i)?pins.delete(i):pins.add(i);draw()}
+const HD=[['n','Name'],['t','Type'],['ca','Category'],['d','Damage'],['c','Req.'],['r','Range'],['v','Price'],['er','Dmg/req'],['eg','Dmg/100g'],['st','Findings']];
+function draw(){
+ chart('c1','c','d','Requirement','Damage');chart('c2','d','v','Damage','Price (gold, log)',true);
+ chart('c3','c','er','Requirement','Damage per requirement point');chart('c4','d','eg','Damage','Damage per 100 gold (log)',true);
+ const S=D.filter(vis).sort((a,b)=>{const x=a[sk]??-1,y=b[sk]??-1;return (x>y?1:x<y?-1:0)*sd});
+ $('info').textContent=`Showing ${S.length} of ${D.length} weapons; ${S.filter(p=>p.dom).length} dominated. Click a dot or row to pin it.`;
+ $('lg').innerHTML='Fill = category:'+Object.entries(COL).map(([k,v])=>`<i style="background:${v}"></i>${k}`).join('')+'<br>Outline: <i style="border:3px solid #e03131;width:6px;height:6px"></i>strength <i style="border:3px solid #2f9e44;width:6px;height:6px"></i>dexterity &nbsp; grey halo = dominated &nbsp; ! = possible bug &nbsp; ? = unused';
+ $('pins').innerHTML=[...pins].map(i=>`<div class=card>${card(D[i])}</div>`).join('');
+ $('tb').innerHTML='<tr>'+HD.map(h=>`<th data-s=${h[0]}>${h[1]}${sk==h[0]?(sd>0?' ▲':' ▼'):''}</th>`).join('')+'</tr>'+S.map(p=>`<tr data-i=${p.k}>`+HD.map(h=>`<td>${h[0]=='st'?p.st.join(', '):p[h[0]]??'-'}</td>`).join('')+'</tr>').join('')}
+$('ctl').oninput=e=>{const t=e.target.dataset.t;if(t)e.target.checked?on.add(t):on.delete(t);draw()};
+$('ctl').onclick=e=>{if(e.target.id=='clr'){pins.clear();draw()}};
+$('tb').onclick=e=>{const s=e.target.dataset.s;if(s){sd=sk==s?-sd:-1;sk=s;draw()}else{const r=e.target.closest('tr');if(r)pin(r.dataset.i)}};
+draw();
+}
+
+initWeaponsPage().catch(error => {
+  console.error('Weapons page initialization failed:', error);
+  const info = document.getElementById('info');
+  info.textContent = `Weapon data unavailable: ${error.message}`;
+  const ctl = document.getElementById('ctl');
+  ctl.textContent = 'The page expects the build workflow to publish data/weapons.json alongside this page.';
+});
+</script></body></html>

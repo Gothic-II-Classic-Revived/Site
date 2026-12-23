@@ -33,6 +33,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Checkout game scripts
+        uses: actions/checkout@v5
+        with:
+          repository: Gothic-II-Classic-Revived/G2ClassicRevived_Scripts
+          ref: main
+          path: source-scripts
+
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
@@ -50,6 +57,9 @@ jobs:
           VPS_IMAGE_MANIFEST_URL: ${{ secrets.VPS_IMAGE_MANIFEST_URL }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python scripts/build.py
+
+      - name: Build weapon data
+        run: python scripts/build_weapons.py source-scripts _site/data/weapons.json
 
       - name: Show artifact size
         run: du -sh _site
